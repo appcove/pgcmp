@@ -2,40 +2,56 @@ use crate::App;
 use crate::cli::PullArgs;
 use crate::config::{Config, DbConfig};
 use crate::db::postgres::{DbPool, SchemaExtractor};
-use crate::schema::write_objects_by_schema;
+use crate::schema::{SchemaObject, write_objects_by_schema};
 use anyhow::Context;
 use std::fs;
 use std::path::Path;
 
 pub async fn run_pull(app: &'static App, args: PullArgs) -> anyhow::Result<()> {
     let config = Config::load(&app.path).context("Failed to load CONFIG.toml")?;
-
-    let new_dir = app.path.join("new.database");
-    let old_dir = app.path.join("old.database");
-
-    // Both databases are pulled concurrently
-    tokio::try_join!(
-        async {
-            if args.old_only {
-                return Ok(());
-            }
-            pull_database("new", config.new.as_ref(), &new_dir).await
-        },
-        async {
-            if args.new_only {
-                return Ok(());
-            }
-            pull_database("old", config.old.as_ref(), &old_dir).await
-        },
-    )?;
-
+    pull_databases(app, &config, !args.old_only, !args.new_only).await?;
     println!("Pull complete!");
     Ok(())
 }
 
-/// Extract one database's schema and write it to `dir`, replacing its contents.
-/// `label` is "new" or "old".
-async fn pull_database(label: &str, config: Option<&DbConfig>, dir: &Path) -> anyhow::Result<()> {
+/// Pull the selected databases into `new.database/` and `old.database/`.
+/// Both are extracted concurrently and nothing is written unless every
+/// extraction succeeds, so a failure leaves both directories as they were.
+pub(crate) async fn pull_databases(
+    app: &App,
+    config: &Config,
+    new: bool,
+    old: bool,
+) -> anyhow::Result<()> {
+    let (new_objects, old_objects) = tokio::try_join!(
+        async {
+            if !new {
+                return Ok(None);
+            }
+            extract_database("new", config.new.as_ref()).await.map(Some)
+        },
+        async {
+            if !old {
+                return Ok(None);
+            }
+            extract_database("old", config.old.as_ref()).await.map(Some)
+        },
+    )?;
+
+    if let Some(objects) = new_objects {
+        write_database(&app.path.join("new.database"), &objects)?;
+    }
+    if let Some(objects) = old_objects {
+        write_database(&app.path.join("old.database"), &objects)?;
+    }
+    Ok(())
+}
+
+/// Extract one database's schema. `label` is "new" or "old".
+async fn extract_database(
+    label: &str,
+    config: Option<&DbConfig>,
+) -> anyhow::Result<Vec<SchemaObject>> {
     let config =
         config.with_context(|| format!("No '{label}' database configured in CONFIG.toml"))?;
 
@@ -45,18 +61,20 @@ async fn pull_database(label: &str, config: Option<&DbConfig>, dir: &Path) -> an
         .with_context(|| format!("Failed to connect to {label} database"))?;
 
     println!("Extracting schema from {label} database...");
-    let objects = SchemaExtractor::new(&pool)
+    SchemaExtractor::new(&pool)
         .extract_all()
         .await
-        .with_context(|| format!("Failed to extract schema from {label} database"))?;
+        .with_context(|| format!("Failed to extract schema from {label} database"))
+}
 
-    // Clean existing directory
+/// Write extracted objects to `dir`, replacing its contents.
+fn write_database(dir: &Path, objects: &[SchemaObject]) -> anyhow::Result<()> {
     if dir.exists() {
         fs::remove_dir_all(dir)?;
     }
     fs::create_dir_all(dir)?;
 
-    write_objects_by_schema(dir, &objects)?;
+    write_objects_by_schema(dir, objects)?;
     println!("Wrote {} objects to {}", objects.len(), dir.display());
     Ok(())
 }

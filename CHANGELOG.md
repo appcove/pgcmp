@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `pgcmp reset` starts a fresh migration: it commits any uncommitted changes (so the current migration stays in git history), pulls both schemas, empties `MIGRATION.sql`, and commits. It stops at the first failure, and refuses to run outside a git repository or while `CONFIG.toml` is not git-ignored.
+
+### Changed
+
+- `pgcmp pull` writes nothing unless every database it pulls was extracted, so a failed connection no longer leaves one directory updated and the other stale.
+
 ## [0.3.0] - 2026-11-13
 
 ### Added

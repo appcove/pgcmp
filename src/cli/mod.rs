@@ -28,6 +28,10 @@ pub enum Command {
 
     /// Apply MIGRATION.sql to the old database (rollback by default, use --commit to persist)
     Apply(ApplyArgs),
+
+    /// Start a fresh migration: pull both schemas, empty MIGRATION.sql, and commit
+    /// to git. Stops at the first failure
+    Reset(ResetArgs),
 }
 
 #[derive(Parser)]
@@ -86,3 +90,6 @@ pub struct ApplyArgs {
     #[arg(long)]
     pub commit: bool,
 }
+
+#[derive(Parser)]
+pub struct ResetArgs {}

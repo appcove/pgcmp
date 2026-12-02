@@ -14,5 +14,6 @@ async fn main() -> anyhow::Result<()> {
         Command::Diff(args) => pgcmp::commands::run_diff(app, args).await,
         Command::Test(args) => pgcmp::commands::run_test(app, args).await,
         Command::Apply(args) => pgcmp::commands::run_apply(app, args).await,
+        Command::Reset(args) => pgcmp::commands::run_reset(app, args).await,
     }
 }

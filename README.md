@@ -72,6 +72,7 @@ pgcmp apply --commit   # apply for real once test shows zero differences
 | `pgcmp diff` | Live comparison of the two databases. XML report on stdout. Exit code `2` if differences exist, `0` if schemas match. |
 | `pgcmp test` | Validate and apply `MIGRATION.sql` to the old database in a transaction, diff the migrated schema against the new database, print the XML report, then **roll back**. `--row-counts` also captures before/after row counts for every table (a `COUNT(*)` per table, so slow on large databases); `--row-counts-exclude <PATTERN>` (repeatable) skips schemas matching a glob such as `audit*`. `--migration-file` to use a different file. |
 | `pgcmp apply` | Apply `MIGRATION.sql` to the old database. **Rolls back by default**; pass `--commit` to actually persist. |
+| `pgcmp reset` | Start a fresh migration: commit any uncommitted changes (so the current migration stays in git history), pull both schemas, empty `MIGRATION.sql`, and commit. Stops at the first failure; nothing is written unless both databases were extracted. Refuses to run outside a git repository or while `CONFIG.toml` is not git-ignored. |
 
 Progress and status messages go to stderr; the XML report goes to stdout, so you can redirect or pipe the report cleanly.
 

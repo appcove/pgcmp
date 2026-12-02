@@ -14,3 +14,4 @@ pub mod views;
 
 pub use connection::{DbConnection, DbPool};
 pub use extraction::SchemaExtractor;
+pub use migration::MIGRATION_TEMPLATE;

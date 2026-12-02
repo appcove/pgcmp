@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ```bash
 cargo build          # Build the project
-cargo run -- <cmd>   # Run a command (init, pull, diff, test, apply)
+cargo run -- <cmd>   # Run a command (init, pull, diff, test, apply, reset)
 cargo test           # Run tests
 ```
 
@@ -19,15 +19,16 @@ pgcmp is a PostgreSQL schema comparison CLI tool written in Rust. It compares "n
 | Command | Purpose |
 |---------|---------|
 | `pgcmp init` | Interactive TUI setup - configure connections, verify they work |
-| `pgcmp pull` | Extract schemas from both databases to `new.database/` and `old.database/` directories |
+| `pgcmp pull` | Extract schemas from both databases to `new.database/` and `old.database/` directories (written only if every extraction succeeds) |
 | `pgcmp diff` | Live comparison between databases, print differences |
 | `pgcmp test` | Apply `MIGRATION.sql` in transaction, show diff (+ row counts with `--row-counts`, skipping schemas matching `--row-counts-exclude` globs), rollback |
 | `pgcmp apply` | Apply `MIGRATION.sql` to old database (rollback by default, use `--commit` to persist) |
+| `pgcmp reset` | Commit existing changes, pull both schemas, empty `MIGRATION.sql`, commit; stops at the first failure |
 
 ### Module Structure
 
 - **`src/cli/`** - Clap CLI argument definitions
-- **`src/commands/`** - Command implementations (init, pull, diff, test, apply)
+- **`src/commands/`** - Command implementations (init, pull, diff, test, apply, reset)
 - **`src/migration.rs`** - Shared migration validation and execution (validates BEGIN/ROLLBACK structure)
 - **`src/db/`** - Database connectivity and schema extraction
   - `connection.rs` - tokio-postgres connection wrapper with 2s timeout, plus `DbPool` (up to `POOL_SIZE` connections per database, checked out per task)
@@ -41,7 +42,7 @@ pgcmp is a PostgreSQL schema comparison CLI tool written in Rust. It compares "n
   - `analysis.rs` - Fetches a `SchemaSnapshot` per database (object types in parallel over a `DbPool`) and compares them
   - `normalize.rs` - Normalizes definitions so cosmetic deparse differences aren't reported
   - `report.rs` - XML report generation
-- **`src/git/`** - Git operations via git2
+- **`src/git/`** - Git operations (`run_git` / `commit_all` shell out to `git`; shared by `init` and `reset`)
 
 ### Key Patterns
 

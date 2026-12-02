@@ -4,6 +4,16 @@ use pg_query::protobuf::TransactionStmtKind;
 use std::fs;
 use std::path::Path;
 
+/// Empty MIGRATION.sql, written by `init` and `reset`.
+/// Starts with BEGIN TRANSACTION and ends with ROLLBACK, as validation requires.
+pub const MIGRATION_TEMPLATE: &str = "\
+BEGIN TRANSACTION;
+
+-- Add your migration SQL statements here
+
+ROLLBACK;
+";
+
 /// Result of migration execution
 pub struct MigrationResult {
     /// Whether the migration was committed (true) or rolled back (false)

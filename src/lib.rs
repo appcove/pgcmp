@@ -23,7 +23,7 @@ use std::path::PathBuf;
 
 /// Clap argument definitions for the `pgcmp` CLI.
 pub mod cli;
-/// Implementations of the `init`, `pull`, `diff`, `test`, and `apply` commands.
+/// Implementations of the `init`, `pull`, `diff`, `test`, `apply`, and `reset` commands.
 pub mod commands;
 /// Schema diffing logic.
 pub mod comparison;

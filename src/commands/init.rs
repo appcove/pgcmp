@@ -1,7 +1,8 @@
 use crate::App;
 use crate::cli::InitArgs;
 use crate::config::{Config, DatabaseType, DbConfig, TlsMode};
-use crate::db::postgres::{DbConnection, DbPool, SchemaExtractor};
+use crate::db::postgres::{DbConnection, DbPool, MIGRATION_TEMPLATE, SchemaExtractor};
+use crate::git;
 use crate::memfs::MemFs;
 use crate::schema::{SchemaObject, generate_schema_file, group_by_schema};
 use crossterm::{
@@ -21,7 +22,7 @@ use ratatui::{
 };
 use ratatui_textarea::TextArea;
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::time::Duration;
 use tokio::sync::{mpsc, oneshot};
 use tokio_util::sync::CancellationToken;
@@ -48,16 +49,6 @@ const TABS: [Tab; 7] = [
     Tab::Instruct,
     Tab::Migration,
 ];
-
-/// Default template for MIGRATION.sql files.
-/// Must start with BEGIN TRANSACTION and end with ROLLBACK for safety.
-const DEFAULT_MIGRATION_TEMPLATE: &str = "\
-BEGIN TRANSACTION;
-
--- Add your migration SQL statements here
-
-ROLLBACK;
-";
 
 /// Default template for INSTRUCT.md files.
 /// This is extra instructions for Claude.
@@ -579,7 +570,7 @@ impl State {
         // Add MIGRATION.sql if it doesn't exist on disk
         let migration_path = app.path.join("MIGRATION.sql");
         if !migration_path.exists() {
-            memfs.write(PathBuf::from("MIGRATION.sql"), DEFAULT_MIGRATION_TEMPLATE);
+            memfs.write(PathBuf::from("MIGRATION.sql"), MIGRATION_TEMPLATE);
         }
 
         // Add INSTRUCT.md if it doesn't exist on disk
@@ -833,7 +824,7 @@ async fn main_loop(
 
     // Commit whatever is uncommitted on entry, so init starts from a clean tree
     if app.path.join(".git").is_dir() {
-        match git_commit_existing_changes(&app.path, "pgcmp: auto-commit changes on init") {
+        match git::commit_existing_changes(&app.path, "pgcmp: auto-commit changes on init") {
             Ok(true) => state.pull_status = "Committed existing changes".into(),
             Ok(false) => {}
             Err(e) => state.pull_status = e,
@@ -1404,7 +1395,7 @@ fn handle_tab_key_event(code: KeyCode, state: &mut State) -> anyhow::Result<()> 
                             // Write empty content to memfs
                             state
                                 .memfs
-                                .write(PathBuf::from("MIGRATION.sql"), DEFAULT_MIGRATION_TEMPLATE);
+                                .write(PathBuf::from("MIGRATION.sql"), MIGRATION_TEMPLATE);
                         }
                         MigrationButton::UndoClear => {
                             // Remove from memfs to restore disk version
@@ -1595,7 +1586,7 @@ fn handle_mouse_click(col: u16, row: u16, state: &mut State) -> anyhow::Result<(
                     MigrationButton::Clear => {
                         state
                             .memfs
-                            .write(PathBuf::from("MIGRATION.sql"), DEFAULT_MIGRATION_TEMPLATE);
+                            .write(PathBuf::from("MIGRATION.sql"), MIGRATION_TEMPLATE);
                     }
                     MigrationButton::UndoClear => {
                         state.memfs.remove(PathBuf::from("MIGRATION.sql"));
@@ -1803,57 +1794,8 @@ fn clear_database_structure(state: &mut State) {
     state.pull_status = "Database structure cleared".into();
 }
 
-/// Run `git` in the project directory, returning its trimmed stdout.
-/// A non-zero exit is an error carrying git's stderr.
-fn run_git(path: &Path, args: &[&str]) -> Result<String, String> {
-    let output = std::process::Command::new("git")
-        .args(args)
-        .current_dir(path)
-        .output()
-        .map_err(|e| format!("could not run git: {}", e))?;
-
-    if output.status.success() {
-        Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
-    } else {
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        let stdout = String::from_utf8_lossy(&output.stdout);
-        // git reports some failures (e.g. a rejected commit) on stdout
-        let detail = if stderr.trim().is_empty() {
-            stdout.trim()
-        } else {
-            stderr.trim()
-        };
-        Err(format!("git {} failed: {}", args.join(" "), detail))
-    }
-}
-
-/// Stage and commit everything in the project directory.
-/// Returns `false` when there was nothing to commit.
-fn git_commit_all_at(path: &Path, message: &str) -> Result<bool, String> {
-    run_git(path, &["add", "-A"])?;
-    if run_git(path, &["status", "--porcelain"])?.is_empty() {
-        return Ok(false);
-    }
-    run_git(path, &["commit", "-m", message])?;
-    Ok(true)
-}
-
-/// Commit changes already in the working tree, before pgcmp writes anything.
-/// Returns `false` when there was nothing to commit.
-///
-/// Skipped while CONFIG.toml exists but is not ignored (a project whose
-/// .gitignore has not been written yet), so its passwords are never committed.
-fn git_commit_existing_changes(path: &Path, message: &str) -> Result<bool, String> {
-    let config_exposed = path.join("CONFIG.toml").exists()
-        && run_git(path, &["check-ignore", "-q", "CONFIG.toml"]).is_err();
-    if config_exposed {
-        return Ok(false);
-    }
-    git_commit_all_at(path, message)
-}
-
 fn git_init(state: &mut State) {
-    state.pull_status = match run_git(&state.app.path, &["init"]) {
+    state.pull_status = match git::run_git(&state.app.path, &["init"]) {
         Ok(_) => "Git repository initialized".into(),
         Err(e) => e,
     };
@@ -1861,7 +1803,7 @@ fn git_init(state: &mut State) {
 }
 
 fn git_commit_all(state: &mut State) {
-    state.pull_status = match git_commit_all_at(&state.app.path, "pgcmp: auto-commit changes") {
+    state.pull_status = match git::commit_all(&state.app.path, "pgcmp: auto-commit changes") {
         Ok(true) => "Changes committed successfully".into(),
         Ok(false) => "Nothing to commit".into(),
         Err(e) => e,
@@ -2022,10 +1964,10 @@ fn save_all(
     memfs: &MemFs,
 ) -> anyhow::Result<()> {
     if !app.path.join(".git").is_dir() {
-        run_git(&app.path, &["init"]).map_err(anyhow::Error::msg)?;
+        git::run_git(&app.path, &["init"]).map_err(anyhow::Error::msg)?;
     } else {
         // Changes made since init started (it commits on entry too)
-        git_commit_existing_changes(&app.path, "pgcmp: auto-commit changes before init save")
+        git::commit_existing_changes(&app.path, "pgcmp: auto-commit changes before init save")
             .map_err(anyhow::Error::msg)?;
     }
 
@@ -2046,7 +1988,7 @@ fn save_all(
     // Commit MemFs
     memfs.commit()?;
 
-    git_commit_all_at(&app.path, "pgcmp: auto-commit on save")
+    git::commit_all(&app.path, "pgcmp: auto-commit on save")
         .map_err(|e| anyhow::anyhow!("Files were saved, but the git commit failed: {}", e))?;
 
     Ok(())
