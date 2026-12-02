@@ -15,6 +15,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `pgcmp pull` writes nothing unless every database it pulls was extracted, so a failed connection no longer leaves one directory updated and the other stale.
 
+### Fixed
+
+- A failed `MIGRATION.sql` statement containing multi-byte characters (such as `Δ`) no longer crashes `test` / `apply` with "byte index is not a char boundary" while printing the error; long lines are cut at a character count.
+- The library's per-type compare helpers no longer mis-slice definitions that contain non-ASCII names, and trigger `WHEN` clauses are extracted instead of always coming back empty.
+
 ## [0.3.0] - 2026-11-13
 
 ### Added

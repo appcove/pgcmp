@@ -1,5 +1,6 @@
 pub mod connection;
 pub mod constraints;
+pub mod display;
 pub mod extensions;
 pub mod extraction;
 pub mod functions;

@@ -1,4 +1,5 @@
 use super::fetch::ViewInfo;
+use crate::db::postgres::display::ellipsize;
 use std::collections::HashMap;
 
 /// A detailed difference found when comparing views
@@ -129,11 +130,16 @@ pub fn compare_view_lists(
 }
 
 /// Truncate a string for display, adding ellipsis if needed
-fn truncate_for_display(s: &str, max_len: usize) -> String {
-    let s = s.replace('\n', " ").replace("  ", " ");
-    if s.len() <= max_len {
-        s
-    } else {
-        format!("{}...", &s[..max_len])
+fn truncate_for_display(s: &str, max_chars: usize) -> String {
+    ellipsize(&s.replace('\n', " ").replace("  ", " "), max_chars)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn truncate_does_not_split_multibyte_char() {
+        assert_eq!(truncate_for_display("abΔΔ", 3), "abΔ...");
     }
 }

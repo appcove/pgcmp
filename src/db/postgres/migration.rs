@@ -1,4 +1,5 @@
 use super::DbConnection;
+use super::display::ellipsize;
 use anyhow::{Context, bail};
 use pg_query::protobuf::TransactionStmtKind;
 use std::fs;
@@ -326,12 +327,7 @@ fn build_error_message(
 
     // Show the SQL with line numbers
     for (i, line) in stmt_trimmed.lines().enumerate() {
-        let display_line = if line.len() > 72 {
-            format!("{}...", &line[..72])
-        } else {
-            line.to_string()
-        };
-        error_msg.push_str(&format!("║ {:4}: {}\n", line_num + i, display_line));
+        error_msg.push_str(&format!("║ {:4}: {}\n", line_num + i, ellipsize(line, 72)));
     }
 
     error_msg.push_str("║ \n");

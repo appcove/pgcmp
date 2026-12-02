@@ -173,7 +173,7 @@ fn extract_for_each(def: &str) -> Option<&'static str> {
 
 /// Extract EXECUTE FUNCTION/PROCEDURE name
 fn extract_execute_function(def: &str) -> Option<&str> {
-    let upper = def.to_uppercase();
+    let upper = def.to_ascii_uppercase();
     let pos = upper
         .find("EXECUTE FUNCTION ")
         .or_else(|| upper.find("EXECUTE PROCEDURE "))?;
@@ -195,9 +195,10 @@ fn extract_execute_function(def: &str) -> Option<&str> {
 
 /// Extract WHEN clause
 fn extract_when_clause(def: &str) -> Option<&str> {
-    let upper = def.to_uppercase();
+    let upper = def.to_ascii_uppercase();
     if let Some(pos) = upper.find(" WHEN (") {
-        let start = pos + 6;
+        // Just inside the opening paren, so its match ends the clause
+        let start = pos + " WHEN (".len();
         let rest = &def[start..];
         // Find matching closing paren
         let mut depth = 0;
@@ -273,4 +274,23 @@ pub fn compare_trigger_lists(old: &[TriggerInfo], new: &[TriggerInfo]) -> Vec<Tr
     }
 
     results
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn execute_function_after_non_ascii_name() {
+        // `ɐ` grows from 2 to 3 bytes when uppercased
+        let def = r#"CREATE TRIGGER "ɐ" BEFORE INSERT ON t FOR EACH ROW EXECUTE FUNCTION f()"#;
+        assert_eq!(extract_execute_function(def), Some("f()"));
+    }
+
+    #[test]
+    fn when_clause_after_non_ascii_name() {
+        // `ı` shrinks from 2 bytes to 1 when uppercased
+        let def = r#"CREATE TRIGGER "ı" BEFORE UPDATE ON t FOR EACH ROW WHEN ((old.a <> new.a)) EXECUTE FUNCTION f()"#;
+        assert_eq!(extract_when_clause(def), Some("(old.a <> new.a)"));
+    }
 }

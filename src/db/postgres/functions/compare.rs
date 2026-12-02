@@ -109,7 +109,7 @@ fn identify_function_changes(old: &str, new: &str) -> Vec<String> {
 
 /// Extract RETURNS clause from function definition
 fn extract_returns(def: &str) -> Option<&str> {
-    let upper = def.to_uppercase();
+    let upper = def.to_ascii_uppercase();
     if let Some(pos) = upper.find("RETURNS ") {
         let start = pos + 8;
         let rest = &def[start..];
@@ -117,7 +117,7 @@ fn extract_returns(def: &str) -> Option<&str> {
         let end = rest
             .find('\n')
             .or_else(|| {
-                let upper_rest = rest.to_uppercase();
+                let upper_rest = rest.to_ascii_uppercase();
                 upper_rest
                     .find(" AS ")
                     .or_else(|| upper_rest.find(" LANGUAGE "))
@@ -131,7 +131,7 @@ fn extract_returns(def: &str) -> Option<&str> {
 
 /// Extract LANGUAGE clause from function definition
 fn extract_language(def: &str) -> Option<&str> {
-    let upper = def.to_uppercase();
+    let upper = def.to_ascii_uppercase();
     if let Some(pos) = upper.find("LANGUAGE ") {
         let start = pos + 9;
         let rest = &def[start..];
@@ -223,4 +223,24 @@ pub fn compare_function_lists(old: &[FunctionInfo], new: &[FunctionInfo]) -> Vec
     }
 
     results
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // `ɐ` grows from 2 to 3 bytes when uppercased, so an offset found in an
+    // uppercased copy lands one byte late in the original
+    // Laid out as pg_get_functiondef prints it
+    const DEF: &str = "CREATE OR REPLACE FUNCTION public.\"ɐ\"()\n RETURNS integer\n LANGUAGE sql\nAS $function$SELECT 1$function$\n";
+
+    #[test]
+    fn returns_after_non_ascii_name() {
+        assert_eq!(extract_returns(DEF), Some("integer"));
+    }
+
+    #[test]
+    fn language_after_non_ascii_name() {
+        assert_eq!(extract_language(DEF), Some("sql"));
+    }
 }

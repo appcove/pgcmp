@@ -111,7 +111,7 @@ fn identify_index_changes(old: &str, new: &str) -> Vec<String> {
 
 /// Extract index method (USING clause)
 fn extract_index_method(def: &str) -> Option<&str> {
-    let upper = def.to_uppercase();
+    let upper = def.to_ascii_uppercase();
     if let Some(pos) = upper.find(" USING ") {
         let start = pos + 7;
         let rest = &def[start..];
@@ -138,7 +138,7 @@ fn extract_index_columns(def: &str) -> Option<&str> {
 
 /// Extract WHERE clause from partial index
 fn extract_where_clause(def: &str) -> Option<&str> {
-    let upper = def.to_uppercase();
+    let upper = def.to_ascii_uppercase();
     if let Some(pos) = upper.find(" WHERE ") {
         Some(def[pos + 7..].trim())
     } else {
@@ -213,4 +213,22 @@ pub fn compare_index_lists(old: &[IndexInfo], new: &[IndexInfo]) -> Vec<IndexDif
     }
 
     results
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // `ɐ` grows from 2 to 3 bytes when uppercased
+    const DEF: &str = r#"CREATE INDEX "ɐ" ON t USING btree (a) WHERE (a > 0)"#;
+
+    #[test]
+    fn method_after_non_ascii_name() {
+        assert_eq!(extract_index_method(DEF), Some("btree"));
+    }
+
+    #[test]
+    fn where_clause_after_non_ascii_name() {
+        assert_eq!(extract_where_clause(DEF), Some("(a > 0)"));
+    }
 }

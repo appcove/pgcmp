@@ -120,7 +120,7 @@ fn extract_columns(def: &str) -> Option<&str> {
 
 /// Extract foreign key reference from definition
 fn extract_fk_reference(def: &str) -> Option<&str> {
-    let upper = def.to_uppercase();
+    let upper = def.to_ascii_uppercase();
     if let Some(pos) = upper.find("REFERENCES ") {
         Some(def[pos + 11..].trim())
     } else {
@@ -248,5 +248,17 @@ fn describe_new_constraint(con: &ConstraintInfo) -> String {
             format!("new EXCLUSION constraint: {}", con.definition)
         }
         _ => format!("new {} constraint: {}", con.constraint_type, con.definition),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fk_reference_after_non_ascii_column() {
+        // `ɐ` grows from 2 to 3 bytes when uppercased
+        let def = r#"FOREIGN KEY ("ɐ") REFERENCES t(id)"#;
+        assert_eq!(extract_fk_reference(def), Some("t(id)"));
     }
 }
