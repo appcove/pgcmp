@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-03
+
 ### Added
 
 - `pgcmp reset` starts a fresh migration: it commits any uncommitted changes (so the current migration stays in git history), pulls both schemas, empties `MIGRATION.sql`, and commits. It stops at the first failure, and refuses to run outside a git repository or while `CONFIG.toml` is not git-ignored.
@@ -76,7 +78,8 @@ Initial release.
 - Migration file validation using PostgreSQL's own parser (libpg_query): enforced `BEGIN TRANSACTION; ... ROLLBACK;` envelope.
 - Comparison coverage: schemas, types (enums, composites, domains, ranges), tables, columns, views, materialized views, functions, indexes, constraints, triggers, and sequences.
 
-[Unreleased]: https://github.com/appcove/pgcmp/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/appcove/pgcmp/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/appcove/pgcmp/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/appcove/pgcmp/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/appcove/pgcmp/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/appcove/pgcmp/compare/v0.1.0...v0.2.0
